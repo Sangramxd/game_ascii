@@ -1,13 +1,4 @@
-"""
-screens.py -- everything that comes before the film:
 
-    1. LOADING   a game-style title screen: big "DATE", a loading bar that gets stuck on courage
-    2. SELECT    choose your character: SANGRAM (busy, sorry) or ANKITA
-    3. POV       through Ankita's eyes: he runs straight at you, letter in hand
-
-Each screen draws a colour scene with cairo, turns it into characters with the same
-recipe as render.py, then writes crisp text straight onto the character grid.
-"""
 import math
 import numpy as np, cv2, cairocffi as cairo
 import render as R

@@ -1,29 +1,5 @@
 #!/usr/bin/env python3
-"""
-game.py -- the ASCII date proposal, live and interactive.
 
-    python3 game.py                       # the date is this coming Saturday, 5:00 PM
-    python3 game.py --date 2026-12-19     # or pick the day yourself
-    python3 game.py --time 19:30          # ...and the time (24-hour)
-    python3 game.py --boy Sangram --girl Ankita
-
-The flow
-    LOADING  ->  SELECT YOUR CHARACTER  ->  POV (he runs at you)  ->  the film  ->  yes / no
-    -> calendar + clock + celebration
-
-Controls
-    left / right / tab   move (characters, or yes / no)
-    enter / space        choose          mouse: hover + click work everywhere
-    S                    skip ahead (loading, POV, or to the question)
-    R                    replay from the loading screen
-    Q / Esc              quit
-
-How it fits together
-    screens.py draws the loading, select and POV screens; render.py draws the film
-    and everything after "yes". This file owns time, input and sound: each loop it
-    reads events, advances the current phase, fires sound cues whose moment has just
-    passed, and shows the frame in a pygame window.
-"""
 import os, sys, time, random, datetime, argparse, math
 import pygame
 
