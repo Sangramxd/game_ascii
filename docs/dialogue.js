@@ -7,7 +7,7 @@
  *   - Every option is warm (true) or cold (false) and says which line comes next ("next").
  *     "end" finishes the attempt.
  *   - If she gave at least `pass` warm answers, he says `win` and the proposal carries on.
- *     Otherwise he says `lose`, runs off, and comes back with the next attempt's plan.
+ *     Otherwise he says `lose` and goes straight into the next plan, right there (he never leaves).
  *   - The last attempt should have pass: 0, so it always works out in the end.
  *
  * Rules for the text
@@ -19,7 +19,7 @@
 const DIALOGUE = [
   // ------------------------------------------------------------------ attempt 1: just him and the letter
   {
-    title: '', subtitle: '',          // no title card on the first try
+    title: '', subtitle: '',          // titles are only labels for you; the game doesn't show them
     prop: 'letter',                   // letter | flower | jump (crying + jumping) | floor (lying down with a flower)
     pass: 3,                          // warm answers needed (out of 4)
     start: 'a1',
@@ -50,7 +50,7 @@ const DIALOGUE = [
         { she: '(walks away humming)', warm: false, next: 'end' } ] },
     },
     win: 'okay. deep breath. this is for you...',
-    lose: 'oh. okay. i\'ll... i\'ll be back.',
+    lose: 'wait wait wait... plan b!',
   },
 
   // ------------------------------------------------------------------ attempt 2: with a flower
@@ -68,7 +68,7 @@ const DIALOGUE = [
         { she: 'go and give it back from where you stole.', warm: false, next: 'end' } ] },
     },
     win: 'phew. so, about that question...',
-    lose: 'the flower and i will be back.',
+    lose: 'okay... plan c it is.',
   },
 
   // ------------------------------------------------------------------ attempt 3: crying and jumping
@@ -86,7 +86,7 @@ const DIALOGUE = [
         { she: 'your jumping form is terrible.', warm: false, next: 'end' } ] },
     },
     win: '(wipes tears) okay. i\'m okay. listen...',
-    lose: '(cries even harder and wanders off)',
+    lose: '(cries even harder and throws himself on the floor)',
   },
 
   // ------------------------------------------------------------------ attempt 4: lying on the floor with a flower

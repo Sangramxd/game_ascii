@@ -394,7 +394,7 @@ function runParams(x, phi) {                          // [hip, lean, legs..., ar
 const currentProp = () => (FILM.dlg && DIALOGUE[FILM.dlg.attempt] ? DIALOGUE[FILM.dlg.attempt].prop : 'letter');
 function talkParams(prop, wt) {                       // how he stands while they talk, for each plan
   const br = 0.03 * Math.sin(wt * 2.4);              // breathing
-  if (prop === 'flower') return [[XK, 785], 0.02, 0.05, 0.05, -0.05, -0.05, 0.25, 0.6, 0.95 + br, 1.6];   // offers the flower
+  if (prop === 'flower') return [[XK, 890], 0.04, PI / 2, 0, 0, -PI / 2, 0.55, 1.25, 1.95 + br, 1.75];   // on one knee, flower held out to her
   if (prop === 'jump') {                              // crying, arms up, bouncing
     const j = Math.abs(Math.sin(wt * 6)), crouch = 1 - j;
     return [[XK, 785 - 70 * j + 25 * crouch], 0.0, 0.25 * crouch, -0.5 * crouch, -0.2 * crouch, -0.7 * crouch,
@@ -409,17 +409,14 @@ function talkParams(prop, wt) {                       // how he stands while the
 }
 function boyPose(t) {
   const d = FILM.dlg;
-  if (d && d.phase === 'leave') {                     // runs away to the left
-    const p = clamp((FILM.gt - d.at) / 1.4), x = lerp(XK, -260, p);
-    const a = runParams(x, FILM.gt * 9); a[0] = [x, a[0][1]];
-    return pose(a[0], ...a.slice(1), -1);
-  }
   const u = seg(t, T_RUN0, T_RUN1), x = lerp(X0, XK, 1 - Math.pow(1 - u, 1.7));
   const run = runParams(x, TAU * (x - X0) / 270);
-  const talk = talkParams(currentProp(), FILM.gt || 0);
+  const mix = (A, B, k) => [[lerp(A[0][0], B[0][0], k), lerp(A[0][1], B[0][1], k)], ...A.slice(1).map((v, i) => lerp(v, B[i + 1], k))];
+  const gt = FILM.gt || 0;
+  let talk = talkParams(currentProp(), gt);
+  if (d && d.prevProp) talk = mix(talkParams(d.prevProp, gt), talk, ease(seg(gt, d.switchAt, d.switchAt + 0.8)));   // straight into the next plan
   const kneel = [[XK, 890], 0.04, PI / 2, 0, 0, -PI / 2, 1.95, 1.72, 0.3, 1.6];
   const k1 = ease(seg(t, T_RUN1 - 0.25, T_TALK)), k2 = ease(seg(t, T_TALK + 0.05, T_KNEEL1));
-  const mix = (A, B, k) => [[lerp(A[0][0], B[0][0], k), lerp(A[0][1], B[0][1], k)], ...A.slice(1).map((v, i) => lerp(v, B[i + 1], k))];
   const p = mix(mix(run, talk, k1), kneel, k2);
   return pose(p[0], ...p.slice(1), 1);
 }
@@ -472,12 +469,10 @@ function drawFilm(c, t) {
     for (const [x, y, ci] of FLOWERS) { paint(c, [[1, 0.5, 0.7], [1, 0.9, 0.35], [0.7, 0.7, 1]][ci]); disc(c, x, y, 9); }
     drawGirl(c, girlPose(t), -1, 6 * Math.sin(t * 1.7));
     const J = boyPose(t);
-    if (!(FILM.dlg && FILM.dlg.phase === 'card')) {
-      drawBoy(c, J, FILM.dlg && FILM.dlg.phase === 'leave' ? -1 : 1);
-      const prop = currentProp(), talking = FILM.dlg && FILM.dlg.active;
-      if (prop !== 'letter' && t < T_KNEEL1 + 0.3 && prop !== 'jump') drawFlower(c, J.handB[0], J.handB[1], FILM.gt || 0);
-      if (talking && (prop === 'jump' || prop === 'floor' || FILM.dlg.phase === 'leave')) drawTears(c, J, FILM.gt || 0);
-    }
+    drawBoy(c, J);
+    const prop = currentProp(), talking = FILM.dlg && FILM.dlg.active;
+    if ((prop === 'flower' || prop === 'floor') && t < T_KNEEL1 + 0.3) drawFlower(c, J.handB[0], J.handB[1], FILM.gt || 0);
+    if (talking && (prop === 'jump' || prop === 'floor')) drawTears(c, J, FILM.gt || 0);
     for (let i = 0; i < 3; i++) {                                    // little hearts above her
       const hp = seg(t, 5.7 + i * 0.25, 7.2 + i * 0.25);
       if (hp > 0 && hp < 1) { paint(c, HEART_COLS[i], Math.sin(hp * PI)); heart(c, GIRL_X - 40 + i * 40 + 12 * Math.sin(hp * 7 + i), 520 - hp * 160, 16 + 4 * i); }
@@ -485,8 +480,7 @@ function drawFilm(c, t) {
     c.globalAlpha = 1;
   }
   const [lx, ly] = t < T_KNEEL1 + 0.5 ? letterPos(boyPose(t)) : L_END;
-  const hideLetter = FILM.dlg && FILM.dlg.phase === 'card';
-  if (t < T_RISE1 && !hideLetter) {
+  if (t < T_RISE1) {
     envelope(c, lx, ly, ENV_W, ENV_H, 1 - 2 * ease(seg(t, T_FLAP0, T_FLAP1)), ENV_H * 0.75 * ease(seg(t, T_FLAP1, T_RISE1)),
              1 - seg(t, T_FLAP0, T_FLAP0 + 0.4));
   }
@@ -558,10 +552,8 @@ function bubble(c, [x0, y0, x1, y1], tip, colour) {
 }
 function drawTalk(c) {                                 // bubbles and the options box (screen space)
   const d = FILM.dlg; if (!d || !d.active) return;
-  if (d.phase === 'card') { paint(c, [0, 0, 0], 0.85); rect(c, 0, 300, 1080, 420); return; }
   const J = boyPose(T_TALK), G = girlPose(T_TALK);
-  if (d.he && d.phase !== 'leave' || (d.phase === 'leave' && FILM.gt - d.at < 0.8))
-    bubble(c, HE_BOX, [J.head[0] + 10, J.head[1] - 50], [.4, .65, 1]);
+  if (d.he && FILM.gt >= d.heAt) bubble(c, HE_BOX, [J.head[0] + 10, J.head[1] - 50], [.4, .65, 1]);
   if (d.phase === 'she' || d.phase === 'choose') bubble(c, SHE_BOX, [G.head[0] - 10, G.head[1] - 48], [1, .45, .65]);
   if (d.phase === 'choose') {
     paint(c, [0, 0, 0]); c.beginPath(); c.roundRect(OPT_BOX[0], OPT_BOX[1], OPT_BOX[2] - OPT_BOX[0], OPT_BOX[3] - OPT_BOX[1], 20); c.fill();
@@ -572,11 +564,6 @@ function talkOverlay(g) {
   const d = FILM.dlg; if (!d || !d.active) return;
   const wt = FILM.gt, blink = Math.floor(wt * 3) % 2 === 0;
   const A = DIALOGUE[d.attempt];
-  if (d.phase === 'card') {
-    blockText(g, A.title, 19, 1, 1, [255, 130, 170]);
-    g.putC(29, A.subtitle, [255, 220, 120]);
-    return;
-  }
   const typed = (text, at, cps) => text.slice(0, Math.max(0, Math.floor((wt - at) * cps)));
   const box = (b, lines, colour, name, nameColour) => {
     const c0 = Math.floor(b[0] / CW) + 3, r0 = Math.floor(b[1] / CH) + 1;
@@ -584,7 +571,7 @@ function talkOverlay(g) {
     lines.forEach((ln, i) => g.put(r0 + 2 + i, c0, ln, colour));
   };
   const heW = Math.floor((HE_BOX[2] - HE_BOX[0]) / CW) - 6, sheW = Math.floor((SHE_BOX[2] - SHE_BOX[0]) / CW) - 6;
-  if (d.he && !(d.phase === 'leave' && wt - d.at >= 0.8))
+  if (d.he && wt >= d.heAt)
     box(HE_BOX, wrap(typed(d.he, d.heAt, 35), heW).slice(0, 4), [225, 235, 255], BOY_NAME.toLowerCase() + ':', [120, 170, 255]);
   if (d.phase === 'choose') box(SHE_BOX, [blink ? '. . .' : '.  .'], [255, 200, 215], GIRL_NAME.toLowerCase() + ':', [255, 120, 160]);
   if (d.phase === 'she') box(SHE_BOX, wrap(typed(d.she, d.at, 40), sheW).slice(0, 4), [255, 225, 235], GIRL_NAME.toLowerCase() + ':', [255, 120, 160]);
@@ -597,7 +584,6 @@ function talkOverlay(g) {
       g.put(OPT_ROW0 + i * OPT_STEP, 6, (on && blink ? '> ' : '  ') + (on ? '[x] ' : '[ ] ') + txt, on ? [255, 150, 185] : [205, 195, 210]);
     });
   }
-  if (d.attempt > 0) g.put(1, COLS - 12, `try #${d.attempt + 1}`, [120, 115, 140]);
 }
 const optionRow = row => { const i = Math.round((row - OPT_ROW0) / OPT_STEP); return Math.abs(row - (OPT_ROW0 + i * OPT_STEP)) <= 1 ? i : -1; };
 
@@ -1304,7 +1290,7 @@ class Game {
     this.phase = phase; this.phaseAt = this.gt();
     this.sel = { sel: 0, boyLocked: false, errAt: null, nag: '', nagAt: -10, tries: 0, chosenAt: null, boyMoved: false };
     this.choice = new Choice(); this.frame = 0; this.filmStart = null; this.offset = 0;
-    this.dlg = { active: false, done: false, attempt: 0, node: null, phase: null, at: 0, heAt: 0, he: '', she: '', sel: 0, score: 0, next: null, log: [] };
+    this.dlg = { active: false, done: false, attempt: 0, node: null, phase: null, at: 0, heAt: 0, he: '', she: '', sel: 0, score: 0, next: null, log: [], prevProp: null, switchAt: 0 };
     this.lastWall = -1; this.lastStep = 0; this.loadStageN = 0; this.loaded = false; this.povStep = 0; this.lastY = null;
     Panel.hide();
   }
@@ -1461,7 +1447,11 @@ class Game {
           this.offset -= this.wall() - T_TALK; this.lastWall = T_TALK;
           return;
         }
-        d.phase = 'leave'; d.at = gt; out.push(['whoosh', 0.7]); return;
+        const B = DIALOGUE[d.attempt + 1];
+        if (!B) { d.won = true; return; }
+        d.prevProp = A.prop; d.switchAt = gt; d.attempt++;
+        d.node = B.start; d.he = B.nodes[B.start].he; d.heAt = gt + 0.9; d.she = ''; d.phase = 'he'; d.score = 0;
+        out.push(['whoosh', 0.6]); return;
       }
       d.phase = 'choose'; d.sel = 0; return;
     }
@@ -1470,13 +1460,6 @@ class Game {
       d.won = d.score >= A.pass || d.attempt >= DIALOGUE.length - 1;
       d.node = null; d.he = d.won ? A.win : (A.lose || '...'); d.heAt = gt; d.she = ''; d.phase = 'he';
       out.push([d.won ? 'coin' : 'buzzer', 1]); return;
-    }
-    if (d.phase === 'leave' && gt - d.at >= 1.5) {
-      d.attempt = Math.min(d.attempt + 1, DIALOGUE.length - 1); d.phase = 'card'; d.at = gt; out.push(['loaded', 0.8]); return;
-    }
-    if (d.phase === 'card' && gt - d.at >= 2.6) {    // start the film again: he runs in with the new plan
-      d.active = false; d.score = 0; d.node = null; d.he = d.she = '';
-      this.filmStart = gt; this.offset = 0; this.lastWall = -1; this.lastStep = 0;
     }
   }
 
