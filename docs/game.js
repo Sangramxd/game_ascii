@@ -9,10 +9,30 @@
  *   4. write crisp text (titles, dates, choices) straight onto the grid;
  *   5. paint the grid, a status bar and some scrolling code onto the 1080 x 1920 canvas.
  *
- * URL options:  ?date=2026-12-19&time=17:00&boy=Sangram&girl=Ankita
+ * URL options:  ?date=2026-12-19&time=17:00&boy=Sangram&girl=Ankita   (time= overrides the per-date-type times)
  * Keys: arrows / tab = move, enter / space = choose, S = skip, R = replay. Mouse and touch work too.
  */
 'use strict';
+
+// ======================================================================== YOUR SETTINGS
+// Emails: get a free access key at https://web3forms.com (type your email, the key arrives in your
+// inbox) and paste it below. Web3Forms says the key is safe to put in public code; it can only ever
+// send email to the address that created it.
+const EMAIL = {
+  web3formsKey: 'df9773c7-904d-4c91-9559-c44368873a85',            // e.g. 'a1b2c3d4-....'  (leave empty to turn emailing off)
+  fallbackTo: 'connectsangrams@gmail.com',              // your email address, for an "open in your email app" fallback button
+};
+// The date options she can pick from. time: 'HH:MM' (24-hour) the clock spins to for that option.
+const DATE_TYPES = [
+  { key: 'drive',   label: 'car drive',    desc: 'windows down, our playlist on', time: '17:00' },
+  { key: 'vacay',   label: '1 day vacay',  desc: 'a tiny adventure out of town',  time: '09:00' },
+  { key: 'stroll',  label: 'city stroll',  desc: 'lights, walking, talking',      time: '17:00' },
+  { key: 'coffee',  label: 'coffee',       desc: 'simple, warm, easy',            time: '17:00' },
+  { key: 'dinner',  label: 'dinner',       desc: 'candles optional',              time: '19:00' },
+  { key: 'skating', label: 'ice skating',  desc: "it's december, after all",      time: '17:00' },
+  { key: 'stars',   label: 'stargazing',   desc: 'blankets + hot chocolate',      time: '20:00' },
+  { key: 'custom',  label: 'suggest something...', desc: 'your idea, my plan',    time: '17:00' },
+];
 
 // ======================================================================== basics
 const W = 1080, H = 1920, CW = 12, CH = 20, SH = 1240, COLS = 90, ROWS = 62, SUB = 4;
@@ -34,7 +54,8 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 const BOY_NAME = (params.get('boy') || 'Sangram').toUpperCase();
 const GIRL_NAME = (params.get('girl') || 'Ankita').toUpperCase();
 const DEAR = GIRL_NAME.toLowerCase();
-const [HOUR, MINUTE] = (params.get('time') || '17:00').split(':').map(Number);
+let [HOUR, MINUTE] = (params.get('time') || '17:00').split(':').map(Number);
+const TIME_FROM_LINK = params.has('time');
 
 // ======================================================================== canvases and font
 const canvas = document.getElementById('game');
@@ -387,10 +408,11 @@ const L_END = letterPos(boyPose(T_KNEEL1 + 1));
 
 // the game's state, as seen by the film (set by the Game class)
 let FILM = { choice: null, wall: 0 };
-const yesElapsed = () => FILM.choice && FILM.choice.yesAt !== null ? FILM.wall - FILM.choice.yesAt : null;
+const yesElapsed = () => FILM.choice ? FILM.choice.elapsed(FILM.wall) : null;
 function heartsT(t) {
   if (!FILM.choice) return t;
-  return FILM.choice.yesAt === null ? -1 : T_HEARTS + FILM.wall - FILM.choice.yesAt - T_CELEBRATE;
+  const y = FILM.choice.elapsed(FILM.wall);
+  return y === null ? -1 : T_HEARTS + y - T_CELEBRATE;
 }
 
 function drawFilm(c, t) {
@@ -427,7 +449,7 @@ function drawFilm(c, t) {
   c.restore();
   if (t >= T_RISE1) {                                                // screen space: paper leaves the envelope
     const ylap = yesElapsed();
-    c.save(); c.translate(0, ylap !== null ? -1450 * ease(seg(ylap, 2.2, 3.0)) : 0);   // letter flies up after "yes"
+    c.save(); c.translate(0, ylap !== null ? -1450 * ease(seg(ylap, 2.0, 2.45)) : 0);   // letter flies up after "yes"
     const k = ease(seg(t, T_RISE1, T_OUT1));
     const ew = ENV_W * ZOOM_END, eh = ENV_H * ZOOM_END;
     envelope(c, CENTER[0], CENTER[1] + 1000 * k, ew, eh, -1, 0, 0, 1 - k, false);
@@ -458,7 +480,8 @@ function drawFilm(c, t) {
       paint(c, RED, hp); heart(c, 905, 1100, 34 * ease(hp) * beat);
     }
     c.restore();
-    if (ylap !== null && ylap > 2.3) { drawCalendar(c, ylap); drawClock(c, ylap); drawCelebration(c, ylap); }
+    if (ylap !== null && FILM.choice.picking) drawPickerIcon(c, FILM.wall);
+    else if (ylap !== null && ylap > 2.3) { drawCalendar(c, ylap); drawClock(c, ylap); drawCelebration(c, ylap); }
   }
   const ht = heartsT(t);
   if (ht > T_HEARTS) {
@@ -475,10 +498,12 @@ function filmGrid(t, wall) {
   return toAscii(c => drawFilm(c, t), wt, g => {
     if (t > T_TXT0 - 0.2) {
       const k = seg(t, T_TXT0 - 0.2, T_TXT0 + 0.5), ylap = yesElapsed();
-      if (k > 0 && (ylap === null || ylap < 2.2)) { const d = `dear ${DEAR},`; g.put(6, 11, d.slice(0, Math.ceil(k * d.length)), [230, 80, 120]); }
+      if (k > 0 && (ylap === null || ylap < 2.0)) { const d = `dear ${DEAR},`; g.put(6, 11, d.slice(0, Math.ceil(k * d.length)), [230, 80, 120]); }
       const kk = seg(t, T_TXT1 + 0.1, T_TXT1 + 0.9);
       if (FILM.choice && kk >= 1) {
-        if (ylap === null || ylap < 2.2) drawChoices(g, wt); else afterYesOverlays(g, ylap);
+        if (ylap === null || ylap < 2.0) drawChoices(g, wt);
+        else if (FILM.choice.picking) pickerOverlay(g, wt);
+        else afterYesOverlays(g, ylap);
       } else if (kk > 0) {
         const s = '[ ] yes      [ ] no'; g.put(CHOICE_ROW, YES_COL, s.slice(0, Math.ceil(kk * s.length)), [220, 60, 100]);
       }
@@ -625,7 +650,8 @@ function afterYesOverlays(g, y) {
     let k = (y - T_CELEBRATE) * 20;
     for (const [yy, text, colour] of [[915, WEEKDAYS[DATE.getDay()], [255, 215, 120]],
                                       [955, `${DATE.getDate()} ${MONTHS[DATE.getMonth()]}`, [255, 215, 120]],
-                                      [1150, "it's a date  <3", [255, 120, 160]]]) {
+                                      [1150, "it's a date  <3", [255, 120, 160]],
+                                      [1190, `~ ${planText()} ~`, [140, 220, 255]]]) {
       put(485, yy, text.slice(0, Math.max(0, Math.floor(k))), colour); k -= text.length + 3;
     }
   }
@@ -897,6 +923,162 @@ const Sound = {
   },
 };
 
+// ======================================================================== after "yes": what kind of date?
+const PICK_AT = 2.5;                                  // seconds after "yes" when the picker opens
+const PICK_ROW0 = 25, PICK_STEP = 3;
+const planText = () => { const p = FILM.choice && FILM.choice.plan; if (!p) return ''; return p.key === 'custom' ? (p.idea.length > 40 ? p.idea.slice(0, 39) + '…' : p.idea) : p.label; };
+
+function pickerOverlay(g, wt) {
+  const ch = FILM.choice, blink = Math.floor(wt * 3) % 2 === 0;
+  g.putC(3, 'W H A T   K I N D   O F   D A T E ?', [255, 220, 120]);
+  g.putC(5, 'pick one (or suggest your own)', [130, 125, 150]);
+  DATE_TYPES.forEach((d, i) => {
+    const on = i === ch.pickSel, row = PICK_ROW0 + i * PICK_STEP;
+    const text = (on && blink ? '> ' : '  ') + (on ? '[x] ' : '[ ] ') + d.label.padEnd(22) + '~ ' + d.desc;
+    g.put(row, 14, text, on ? [255, 150, 185] : (d.key === 'custom' ? [140, 220, 255] : [200, 190, 205]));
+  });
+  g.putC(PICK_ROW0 + DATE_TYPES.length * PICK_STEP + 2, 'up / down to choose   .   ENTER or tap to pick', [120, 115, 140]);
+}
+function pickerRow(row) {                             // which option is on this grid row (or -1)
+  const i = Math.round((row - PICK_ROW0) / PICK_STEP);
+  return i >= 0 && i < DATE_TYPES.length && Math.abs(row - (PICK_ROW0 + i * PICK_STEP)) <= 1 ? i : -1;
+}
+/* a little picture of the highlighted option, drawn big at the top (it becomes ASCII like everything else) */
+function drawPickerIcon(c, wt) {
+  const key = DATE_TYPES[FILM.choice.pickSel].key, x = 540, y = 300;
+  c.save(); c.translate(x, y);
+  if (key === 'drive') {
+    const b = 4 * Math.sin(wt * 12);
+    for (let i = 0; i < 3; i++) line(c, [[-260 - 30 * i, -30 + 30 * i], [-200 - 30 * i, -30 + 30 * i]], 8, [.7, .8, 1], .6);
+    paint(c, [1, .3, .4]); c.beginPath(); c.roundRect(-170, -20 + b, 340, 80, 24); c.fill();
+    paint(c, [1, .45, .55]); poly(c, [[-100, -20 + b], [-60, -90 + b], [70, -90 + b], [110, -20 + b]]);
+    paint(c, [.6, .85, 1], .8); poly(c, [[-80, -25 + b], [-52, -78 + b], [0, -78 + b], [0, -25 + b]]); poly(c, [[12, -25 + b], [12, -78 + b], [62, -78 + b], [90, -25 + b]]);
+    for (const wx of [-95, 95]) { paint(c, [.25, .25, .3]); disc(c, wx, 65, 40); paint(c, [.8, .8, .85]); disc(c, wx, 65, 15); }
+  } else if (key === 'vacay') {
+    paint(c, [1, .6, .25]); c.beginPath(); c.roundRect(-110, -60, 220, 160, 20); c.fill();
+    c.lineWidth = 16; paint(c, [.6, .4, .25]); c.beginPath(); c.arc(0, -60, 45, PI, TAU); c.stroke();
+    for (const sx of [-55, 55]) { paint(c, [.6, .4, .25]); rect(c, sx - 8, -60, 16, 160); }
+    paint(c, [.5, .9, 1]); disc(c, -20, 20, 22); paint(c, [1, .9, .4]); disc(c, 40, 50, 16);
+    paint(c, [1, .95, .5]); disc(c, 190, -120, 34 + 3 * Math.sin(wt * 3));                       // sunshine
+  } else if (key === 'stroll') {
+    const bs = [[-230, 90, 150], [-140, 70, 230], [-70, 80, 120], [10, 90, 260], [100, 70, 170], [170, 80, 210]];
+    for (const [bx, bw, bh] of bs) {
+      paint(c, [.35, .4, .65]); rect(c, bx, 110 - bh, bw, bh);
+      for (let wy = 120 - bh; wy < 95; wy += 30) for (let wx = bx + 12; wx < bx + bw - 12; wx += 24)
+        if (Math.sin(wx * 7.1 + wy * 3.3 + Math.floor(wt * 2)) > -0.2) { paint(c, [1, .9, .45]); rect(c, wx, wy, 10, 12); }
+    }
+    paint(c, [1, .96, .82]); disc(c, 230, -130, 30);
+  } else if (key === 'coffee') {
+    for (let i = -1; i <= 1; i++) {                                                               // steam
+      const pts = []; for (let k = 0; k <= 10; k++) { const yy = -40 - k * 14; pts.push([i * 40 + 14 * Math.sin(k * 0.8 + wt * 4 + i), yy]); }
+      line(c, pts, 8, [1, 1, 1], .55);
+    }
+    paint(c, [.95, .9, .85]); poly(c, [[-100, -20], [100, -20], [80, 120], [-80, 120]]);
+    c.lineWidth = 18; c.beginPath(); c.arc(105, 40, 38, -PI / 2, PI / 2); c.stroke();
+    paint(c, [.55, .32, .2]); c.beginPath(); c.ellipse(0, -18, 98, 16, 0, 0, TAU); c.fill();
+    paint(c, [1, .4, .55]); heart(c, 0, 55, 22);
+  } else if (key === 'dinner') {
+    paint(c, [.95, .95, 1]); c.beginPath(); c.ellipse(0, 60, 150, 50, 0, 0, TAU); c.fill();
+    paint(c, [.8, .8, .9]); c.beginPath(); c.ellipse(0, 55, 95, 30, 0, 0, TAU); c.fill();
+    line(c, [[-200, -10], [-200, 110]], 10, [.8, .8, .85]); line(c, [[200, -20], [200, 110]], 12, [.8, .8, .85]);
+    paint(c, [1, .95, .8]); rect(c, 60, -110, 26, 110);                                           // candle
+    const f = 1 + 0.15 * Math.sin(wt * 17);
+    paint(c, [1, .75, .2]); c.beginPath(); c.ellipse(73, -130, 12 * f, 24 * f, 0, 0, TAU); c.fill();
+  } else if (key === 'skating') {
+    c.rotate(wt * 0.6);
+    for (let k = 0; k < 6; k++) {                                                                 // a slowly turning snowflake
+      c.save(); c.rotate(k * PI / 3);
+      line(c, [[0, 0], [0, -150]], 14, [.7, .9, 1]);
+      line(c, [[0, -70], [-35, -105]], 10, [.7, .9, 1]); line(c, [[0, -70], [35, -105]], 10, [.7, .9, 1]);
+      line(c, [[0, -115], [-25, -140]], 8, [.7, .9, 1]); line(c, [[0, -115], [25, -140]], 8, [.7, .9, 1]);
+      c.restore();
+    }
+  } else if (key === 'stars') {
+    paint(c, [1, .95, .7]); disc(c, -40, 0, 110);
+    paint(c, [0, 0, 0]); disc(c, 5, -30, 100);                                                    // opaque black cuts a crescent
+    for (let k = 0; k < 5; k++) {
+      const sx = 90 + 40 * k - (k % 2) * 30, sy = -120 + 55 * k * (k % 2 ? 1 : 0.6), tw = 0.5 + 0.5 * Math.sin(wt * 3 + k * 1.7);
+      line(c, [[sx - 16, sy], [sx + 16, sy]], 6, [1, 1, .8], tw); line(c, [[sx, sy - 16], [sx, sy + 16]], 6, [1, 1, .8], tw);
+    }
+  } else {                                                                                        // suggest: a speech bubble
+    paint(c, [1, .45, .65]); c.beginPath(); c.roundRect(-170, -120, 340, 200, 40); c.fill(); poly(c, [[-60, 70], [-120, 140], [0, 70]]);
+    paint(c, [0, 0, 0]); c.font = `bold 170px ${SANS}`; c.textAlign = 'center'; c.fillText('?', 0, 50); c.textAlign = 'left';
+  }
+  c.restore();
+}
+
+// ======================================================================== email (via Web3Forms) + the text box
+async function sendEmail(subject, text) {
+  if (!EMAIL.web3formsKey) return { ok: false, reason: 'emailing is not set up' };
+  try {
+    const r = await fetch('https://api.web3forms.com/submit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ access_key: EMAIL.web3formsKey, subject, from_name: 'DATE (game_ascii)', message: text }),
+    });
+    const j = await r.json().catch(() => ({}));
+    return { ok: !!j.success, reason: j.message || `HTTP ${r.status}` };
+  } catch (e) { return { ok: false, reason: 'no connection' }; }
+}
+const mailtoLink = (subject, text) => EMAIL.fallbackTo ? `mailto:${EMAIL.fallbackTo}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}` : '';
+function summary(ch) {
+  const d = `${cap(WEEKDAYS[DATE.getDay()])} ${DATE.getDate()} ${cap(MONTHS[DATE.getMonth()])} ${DATE.getFullYear()}, ${timeText()}`;
+  const plan = !ch.plan ? '(not picked)' : ch.plan.key === 'custom' ? `her own idea: "${ch.plan.idea}"` : ch.plan.label;
+  return [`${cap(GIRL_NAME)} said YES!`, '', `When: ${d}`, `Plan: ${plan}`,
+          `Times she tried the "no" button: ${ch.tries}`, '', `(sent from the DATE game, ${location.href.split('?')[0]})`];
+}
+
+/* The text box is real HTML laid over the bottom of the canvas, so phones get their normal keyboard. */
+const Panel = {
+  el: null, open: false,
+  show({ title, placeholder, multiline, sendLabel, skipLabel, onSend, onSkip }) {
+    const el = this.el = document.getElementById('panel');
+    el.querySelector('.title').textContent = title;
+    const old = el.querySelector('.field'); const field = document.createElement(multiline ? 'textarea' : 'input');
+    field.className = 'field'; field.placeholder = placeholder; field.maxLength = multiline ? 1500 : 120; old.replaceWith(field);
+    const send = el.querySelector('.send'), skip = el.querySelector('.skip'), status = el.querySelector('.status'), mail = el.querySelector('.mail');
+    send.textContent = sendLabel; send.disabled = false; skip.textContent = skipLabel || ''; skip.hidden = !skipLabel;
+    status.textContent = multiline ? '(ctrl/cmd + enter also sends)' : ''; mail.hidden = true;
+    const go = () => { const v = field.value.trim(); if (!v) { field.focus(); return; } onSend(v, this); };
+    send.onclick = go; skip.onclick = () => onSkip && onSkip(this);
+    field.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); } };
+    el.hidden = false; this.open = true; setTimeout(() => field.focus(), 50);
+  },
+  status(text, mailHref) {
+    const s = this.el.querySelector('.status'), m = this.el.querySelector('.mail');
+    s.textContent = text; if (mailHref) { m.href = mailHref; m.hidden = false; }
+  },
+  busy(b) { this.el.querySelector('.send').disabled = b; },
+  hide() { if (this.el) this.el.hidden = true; this.open = false; canvas.focus(); },
+};
+
+function pickConfirm(game) {
+  const ch = game.choice, type = DATE_TYPES[ch.pickSel];
+  const finish = idea => {
+    ch.finishPick(game.wall(), type, idea);
+    sendEmail(`💌 ${cap(GIRL_NAME)} said yes! Plan: ${idea ? 'her own idea' : type.label}`, summary(ch).join('\n'))
+      .then(r => { ch.firstEmail = r; });
+  };
+  if (type.key !== 'custom') { finish(''); return 'coin'; }
+  Panel.show({ title: `your idea for our date, ${GIRL_NAME.toLowerCase()}?`, placeholder: 'e.g. bowling, then late-night pancakes',
+    multiline: false, sendLabel: 'that one! ->', skipLabel: 'back', onSend: v => { Panel.hide(); finish(v); Sound.play('coin'); },
+    onSkip: () => Panel.hide() });
+  return 'blip';
+}
+function openReply(game) {
+  const ch = game.choice; ch.replyOpened = true;
+  Panel.show({ title: `leave a little reply for ${BOY_NAME.toLowerCase()}  <3`, placeholder: 'type anything...', multiline: true,
+    sendLabel: 'send <3', skipLabel: 'maybe later',
+    onSend: async (text, p) => {
+      p.busy(true); p.status('sending...');
+      const subject = `💌 A reply from ${cap(GIRL_NAME)}`, body = [`${cap(GIRL_NAME)} wrote:`, '', text, '', '---', ...summary(ch)].join('\n');
+      const r = await sendEmail(subject, body);
+      if (r.ok) { p.status('sent! he will see it soon  <3'); Sound.play('happy'); setTimeout(() => p.hide(), 2200); }
+      else { p.busy(false); const href = mailtoLink(subject, body);
+             p.status(`couldn't send it (${r.reason}).` + (href ? ' you can send it from your email app instead:' : ''), href); }
+    },
+    onSkip: p => p.hide() });
+}
+
 // ======================================================================== the game
 const FILM_CUES = [[T_KNEEL1 - 0.35, 'kneel'], [T_FLAP0, 'open'], [T_FLAP1, 'slide'], [T_TXT0, 'question']];
 const YES_CUES = [[T_DROP0, 'drop'], [T_MARK0, 'scribble'], [T_SPIN0, 'ticks'], [T_CELEBRATE, 'ding'], [T_CELEBRATE + 0.05, 'celebrate']];
@@ -904,7 +1086,11 @@ const NO_CAPTIONS = ['are you sure? :(', 'pretty please?', 'think about the moon
 
 class Choice {                                        // the yes / no question
   constructor() { this.sel = 0; this.noPos = [CHOICE_ROW, NO_COL]; this.noLabel = 'no'; this.tries = 0;
-                  this.caption = ''; this.capAt = 0; this.yesAt = null; this.chosen = null; this.status = 'running · 30'; this.rand = rng(99); }
+                  this.caption = ''; this.capAt = 0; this.yesAt = null; this.chosen = null; this.status = 'running · 30'; this.rand = rng(99);
+                  this.picking = false; this.picked = false; this.pickSel = 0; this.pickOpenAt = 0; this.pauseTotal = 0;
+                  this.plan = null; this.replyOpened = false; }
+  /* seconds of the after-"yes" story so far; it stands still while she picks a date type */
+  elapsed(w) { return this.yesAt === null ? null : this.picking ? PICK_AT : w - this.yesAt - this.pauseTotal; }
   options() { return [[CHOICE_ROW, YES_COL, 'yes'], [this.noPos[0], this.noPos[1], this.noLabel]]; }
   say(text, wall) { this.caption = text; this.capAt = wall; }
   dodge(wall) {                                       // "no" jumps somewhere else; after a few tries it becomes "yes"
@@ -918,8 +1104,14 @@ class Choice {                                        // the yes / no question
     if (this.yesAt !== null) return null;
     if (i === 1 && this.noLabel === 'no') { this.dodge(wall); this.sel = 0; return 'dodge'; }
     this.yesAt = wall; this.chosen = i;
-    this.say(`see you ${WEEKDAYS[DATE.getDay()].toLowerCase()} <3    tap here or press R to replay`, wall + T_CELEBRATE + 1.5);
     this.status = "it's a date <3"; return 'yes';
+  }
+  finishPick(wall, type, idea) {                      // the story carries on from where it paused
+    this.plan = { ...type, idea: idea || '' };
+    if (!TIME_FROM_LINK) [HOUR, MINUTE] = type.time.split(':').map(Number);
+    this.pauseTotal = wall - this.pickOpenAt; this.picking = false; this.picked = true;
+    this.say(`see you ${WEEKDAYS[DATE.getDay()].toLowerCase()} <3    tap here or press R to replay`, wall + T_CELEBRATE + 1.5 - PICK_AT);
+    this.status = "it's a date <3";
   }
   hit(row, col) {
     const o = this.options();
@@ -934,7 +1126,9 @@ class Game {
     this.phase = phase; this.phaseAt = this.gt();
     this.sel = { sel: 0, boyLocked: false, errAt: null, nag: '', nagAt: -10, tries: 0, chosenAt: null, boyMoved: false };
     this.choice = new Choice(); this.frame = 0; this.filmStart = null; this.offset = 0;
-    this.lastWall = -1; this.lastStep = 0; this.loadStageN = 0; this.loaded = false; this.povStep = 0;
+    this.lastWall = -1; this.lastStep = 0; this.loadStageN = 0; this.loaded = false; this.povStep = 0; this.lastY = null;
+    Panel.hide();
+    [HOUR, MINUTE] = (params.get('time') || '17:00').split(':').map(Number);
   }
   gt() { return performance.now() / 1000 - this.t0; }
   u() { return this.gt() - this.phaseAt; }
@@ -956,11 +1150,19 @@ class Game {
   // --- input: returns the name of a sound to play
   key(k) {
     if (this.phase === 'start') { this.go('loading'); return 'start'; }
+    if (Panel.open) return null;
     if (k === 'r' || k === 'R') { this.reset(); return 'reset'; }
     if (k === 's' || k === 'S') { this.skip(); return null; }
     const move = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(k), confirm = ['Enter', ' '].includes(k);
     if (this.phase === 'loading') { if (confirm && this.u() >= LOAD_DONE) { this.go('select'); return 'coin'; } return null; }
     if (this.phase === 'select') return this.selectInput(move ? 1 - this.sel.sel : null, confirm);
+    if (this.phase === 'film' && this.choice.picking) {
+      const n = DATE_TYPES.length, ch = this.choice;
+      if (k === 'ArrowDown' || k === 'ArrowRight' || k === 'Tab') { ch.pickSel = (ch.pickSel + 1) % n; return 'blip'; }
+      if (k === 'ArrowUp' || k === 'ArrowLeft') { ch.pickSel = (ch.pickSel + n - 1) % n; return 'blip'; }
+      if (confirm) return pickConfirm(this);
+      return null;
+    }
     if (this.phase === 'film' && this.waiting(this.wall())) {
       if (move) return this.choice.moveTo(1 - this.choice.sel);
       if (confirm) return this.choice.choose(this.choice.sel, this.wall());
@@ -969,7 +1171,7 @@ class Game {
   }
   pointer(x, y, down) {                                 // x, y in 1080 x 1920 canvas pixels
     if (this.phase === 'start') { if (down) { this.go('loading'); return 'start'; } return null; }
-    if (y >= SH) return null;
+    if (Panel.open || y >= SH) return null;
     const row = Math.floor(y / CH), col = Math.floor(x / CW);
     if (this.phase === 'loading') { if (down && this.u() >= LOAD_DONE) { this.go('select'); return 'coin'; } return null; }
     if (this.phase === 'select') {
@@ -979,7 +1181,14 @@ class Game {
     }
     if (this.phase === 'film') {
       const w = this.wall(), ch = this.choice;
-      if (ch.yesAt !== null && down && row >= ROWS - 3 && w - ch.yesAt > T_CELEBRATE + 1.5) { this.reset(); return 'reset'; }
+      if (ch.picking) {
+        const i = pickerRow(row);
+        if (i < 0) return null;
+        if (down) { ch.pickSel = i; return pickConfirm(this); }
+        if (i !== ch.pickSel) { ch.pickSel = i; return 'blip'; }
+        return null;
+      }
+      if (ch.picked && down && row >= ROWS - 3 && ch.elapsed(w) > T_CELEBRATE + 1.5) { this.reset(); return 'reset'; }
       if (!this.waiting(w)) return null;
       const i = ch.hit(row, col);
       if (!down && i === 1 && ch.noLabel === 'no') { ch.dodge(w); ch.sel = 0; return 'sad'; }   // "no" runs from the mouse
@@ -1028,11 +1237,15 @@ class Game {
         if (step > this.lastStep && b > T_RUN0) out.push(['step' + (step % 2), 1]);
         this.lastStep = Math.max(this.lastStep, step);
       }
-      const y = this.choice.yesAt;
-      if (y !== null) {
-        for (const [t, n] of YES_CUES) if (a - y < t && t <= b - y) out.push([n, 1]);
-        const ca = a - y - T_CELEBRATE, cb = b - y - T_CELEBRATE;
+      const ch = this.choice;
+      if (ch.yesAt !== null) {
+        if (!ch.picked && !ch.picking && b - ch.yesAt >= PICK_AT) { ch.picking = true; ch.pickOpenAt = ch.yesAt + PICK_AT; out.push(['whoosh', 0.6]); }
+        const ya = this.lastY ?? 0, yb = ch.elapsed(b);
+        for (const [t, n] of YES_CUES) if (ya < t && t <= yb) out.push([n, 1]);
+        const ca = ya - T_CELEBRATE, cb = yb - T_CELEBRATE;
         if (cb > 0 && burstTimes(ca, cb).length) out.push(['pop', 0.8]);
+        if (ch.picked && !ch.replyOpened && yb >= T_CELEBRATE + 2.5) openReply(this);
+        this.lastY = yb;
       }
       this.lastWall = b;
     }
@@ -1075,6 +1288,7 @@ function handle(snd) {
   Sound.play(snd);
 }
 window.addEventListener('keydown', e => {
+  if (e.target && /^(INPUT|TEXTAREA|BUTTON|A)$/.test(e.target.tagName)) return;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', ' '].includes(e.key)) e.preventDefault();
   if (e.repeat) return;
   Sound.init(); handle(game.key(e.key));

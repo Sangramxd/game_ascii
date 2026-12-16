@@ -10,13 +10,48 @@
 <style>
   html, body { margin: 0; height: 100%; background: #0a0910; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; }
-  canvas { display: block; height: 100vh; height: 100dvh; max-width: 100vw; aspect-ratio: 9 / 16;
-           object-fit: contain; touch-action: none; cursor: default; outline: none; }
+  /* the stage keeps the 9:16 shape and is as big as the screen allows */
+  #stage { position: relative; width: min(100vw, calc(100dvh * 9 / 16)); aspect-ratio: 9 / 16;
+           font-size: calc(min(100vw, calc(100dvh * 9 / 16)) / 38); }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
   noscript { color: #f8a; font: 16px monospace; }
+
+  /* the reply / suggestion box, laid over the code panel at the bottom */
+  #panel { position: absolute; left: 3%; right: 3%; top: 66.5%; bottom: 2.5%; box-sizing: border-box;
+           display: flex; flex-direction: column; gap: 0.6em; padding: 0.9em 1em;
+           background: rgba(10, 9, 16, 0.96); border: 0.15em solid #ff5a8a; border-radius: 0.3em;
+           box-shadow: 0 0 1.5em rgba(255, 90, 138, 0.35);
+           font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; color: #ffd0dc; }
+  #panel[hidden] { display: none; }
+  #panel .title { color: #ffdc78; font-weight: bold; letter-spacing: 0.05em; }
+  #panel .field { flex: 1; min-height: 2.2em; resize: none; box-sizing: border-box; width: 100%;
+                  background: #15121f; color: #fff; border: 0.1em solid #5a4a6e; border-radius: 0.25em;
+                  padding: 0.6em; font: inherit; font-size: 1.05em; outline: none; }
+  #panel input.field { flex: 0 0 auto; }
+  #panel .field:focus { border-color: #ff5a8a; }
+  #panel .row { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; }
+  #panel button { font: inherit; font-weight: bold; padding: 0.45em 1em; border-radius: 0.25em; cursor: pointer;
+                  border: 0.1em solid #ff5a8a; background: #ff5a8a; color: #160a10; }
+  #panel button.skip { background: transparent; color: #b8a8c8; border-color: #5a4a6e; }
+  #panel button:disabled { opacity: 0.5; cursor: wait; }
+  #panel .status { color: #8f86a6; font-size: 0.85em; }
+  #panel .mail { color: #78dcff; font-size: 0.9em; }
 </style>
 </head>
 <body>
-<canvas id="game" width="1080" height="1920" tabindex="0" aria-label="DATE, an interactive ASCII love story"></canvas>
+<div id="stage">
+  <canvas id="game" width="1080" height="1920" tabindex="0" aria-label="DATE, an interactive ASCII love story"></canvas>
+  <div id="panel" hidden>
+    <div class="title"></div>
+    <textarea class="field"></textarea>
+    <div class="row">
+      <button class="send" type="button">send</button>
+      <button class="skip" type="button">skip</button>
+      <span class="status"></span>
+    </div>
+    <a class="mail" hidden target="_blank" rel="noopener">open in your email app</a>
+  </div>
+</div>
 <noscript>This little game needs JavaScript turned on.</noscript>
 <script src="game.js"></script>
 </body>
