@@ -216,6 +216,36 @@ def sfx_pop():
         add(out, filt(noise(0.01), 2000) * np.exp(-tt(0.01) / 0.002), at, rng.uniform(0.1, 0.4))
     return out
 
+def sfx_blip():
+    t = tt(0.07); return np.sign(np.sin(2 * np.pi * 880 * t)) * np.exp(-t / 0.025) * 0.5     # little square-wave menu blip
+
+def sfx_coin():
+    out = np.zeros(int(SR * 0.6))
+    for at, f in ((0, m(83)), (0.08, m(88))):
+        t = tt(0.5); add(out, np.sign(np.sin(2 * np.pi * f * t)) * np.exp(-t / 0.18) * 0.4, at)
+    return filt(out, None, 6000)
+
+def sfx_buzzer():
+    """A cartoon 'nuh-uh': two low, buzzy, falling notes."""
+    out = np.zeros(int(SR * 0.8))
+    for at, f0 in ((0.0, 220), (0.25, 165)):
+        t = tt(0.32); f = f0 * (1 - 0.08 * t / 0.32)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        saw = 2 * ((ph / (2 * np.pi)) % 1) - 1
+        add(out, saw * np.minimum(1, t / 0.01) * np.minimum(1, (0.32 - t) / 0.04), at, 0.6)
+    return filt(out, None, 2200)
+
+def sfx_whoosh():
+    t = tt(0.9); env = np.sin(np.pi * np.minimum(t / 0.9, 1)) ** 2
+    lo = filt(noise(0.9), 200, 1200); hi = filt(noise(0.9), 1500, 6000)
+    return (lo * (1 - t / 0.9) + hi * (t / 0.9)) * env * 0.7
+
+def sfx_loaded():
+    out = np.zeros(int(SR * 1.2))
+    for j, n in enumerate([72, 76, 79, 84]): add(out, np.sign(np.sin(2 * np.pi * m(n) * tt(0.3))) * np.exp(-tt(0.3) / 0.1) * 0.3, j * 0.07)
+    add(out, bell(m(96), 1.0, 0.5, 0.5), 0.3)
+    return filt(out, None, 7000)
+
 SOUNDS = {
     "music": ("music_lofi.wav", lofi_loop, 0.55), "step0": ("sfx_step0.wav", lambda: sfx_step(0), 0.5),
     "step1": ("sfx_step1.wav", lambda: sfx_step(1), 0.5), "kneel": ("sfx_kneel.wav", sfx_kneel, 0.55),
@@ -225,7 +255,9 @@ SOUNDS = {
     "yes": ("sfx_yes.wav", sfx_yes, 0.6), "drop": ("sfx_drop.wav", sfx_drop, 0.7),
     "scribble": ("sfx_scribble.wav", sfx_scribble, 0.55), "ticks": ("sfx_ticks.wav", sfx_ticks, 0.5),
     "ding": ("sfx_ding.wav", sfx_ding, 0.6), "celebrate": ("sfx_celebrate.wav", sfx_celebrate, 0.65),
-    "pop": ("sfx_pop.wav", sfx_pop, 0.5)}
+    "pop": ("sfx_pop.wav", sfx_pop, 0.5), "blip": ("sfx_blip.wav", sfx_blip, 0.35),
+    "coin": ("sfx_coin.wav", sfx_coin, 0.5), "buzzer": ("sfx_buzzer.wav", sfx_buzzer, 0.55),
+    "whoosh": ("sfx_whoosh.wav", sfx_whoosh, 0.55), "loaded": ("sfx_loaded.wav", sfx_loaded, 0.5)}
 
 def make(force=False):
     for name, (fn, gen, peak) in SOUNDS.items():

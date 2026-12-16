@@ -141,6 +141,7 @@ CHOICE_ROW, YES_COL, NO_COL = 56, 16, 29
 # Interactive mode: game.py sets GAME (the choice state) and WALL (seconds since start).
 # Left as None, everything below plays the fixed 16 s film exactly as before.
 GAME, WALL = None, None
+DEAR = "you"                    # who the letter is addressed to (game.py sets her name)
 def wall_t(t): return t if GAME is None else WALL
 def hearts_t(t):
     if GAME is None: return t
@@ -300,6 +301,9 @@ BLOCK_FONT = {   # 5x7 pixel letters: every letter of every month name, plus dig
  "S": "01111 10000 10000 01110 00001 00001 11110", "T": "11111 00100 00100 00100 00100 00100 00100",
  "U": "10001 10001 10001 10001 10001 10001 01110", "V": "10001 10001 10001 10001 10001 01010 00100",
  "Y": "10001 10001 01010 00100 00100 00100 00100",
+ "K": "10001 10010 10100 11000 10100 10010 10001", "Q": "01110 10001 10001 10001 10101 10010 01101",
+ "W": "10001 10001 10001 10101 10101 10101 01010", "X": "10001 10001 01010 00100 01010 10001 10001",
+ "Z": "11111 00001 00010 00100 01000 10000 11111", "!": "00100 00100 00100 00100 00100 00000 00100",
  "0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
  "2": "01110 10001 00001 00010 00100 01000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
  "4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
@@ -514,7 +518,8 @@ def ascii_frame(t):
         k = seg(t, T_TXT0 - 0.2, T_TXT0 + 0.5)
         ylap = yes_elapsed()
         if k > 0 and (ylap is None or ylap < 2.2):
-            txt = "dear you,"[: int(k * 9 + 0.999)]
+            dear = f"dear {DEAR},"
+            txt = dear[: int(k * len(dear) + 0.999)]
             overlay_text(idx, col, 6, 11, txt, (230, 80, 120))
         total = sum(len(l) for l in LINES)
         kk = seg(t, T_TXT0 + total / 9.0 + 0.1, T_TXT0 + total / 9.0 + 0.9)
@@ -576,12 +581,15 @@ def header(t, frame):
     return np.frombuffer(s.get_data(), np.uint8).reshape(s.get_height(), s.get_stride() // 4, 4)[:, :W, :3]
 
 def frame_at(t, frame):
+    return compose(ascii_frame(t), t, frame, t / DUR)
+
+def compose(scene_rgb, t, frame, code_frac):
+    """Full 1080x1920 BGR frame: an ASCII scene on top, status bar and scrolling code below."""
     img = np.empty((H, W, 3), np.uint8); img[:] = BG[::-1][::-1]
-    sc = ascii_frame(t)[..., ::-1]                         # RGB -> BGR
-    img[:SH] = sc
+    img[:SH] = scene_rgb[..., ::-1]                        # RGB -> BGR
     img[PANEL_Y:VIEW_Y] = header(t, frame)
     maxoff = CODE_IMG.shape[0] - VIEW_H
-    off = int(maxoff * (t / DUR))
+    off = int(maxoff * clamp(code_frac))
     view = CODE_IMG[off:off + VIEW_H].copy()
     hl = int(VIEW_H * 0.55) // LH * LH - off % LH + 8
     if 0 <= hl < VIEW_H - LH:
