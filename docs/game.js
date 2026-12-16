@@ -385,17 +385,55 @@ const TUFTS = Array.from({ length: 70 }, () => [uni(R1, 0, 1080), uni(R1, 14, 34
 const END_HEARTS = Array.from({ length: 26 }, () => [uni(R1, 40, 1040), uni(R1, 0, 2.2), uni(R1, 22, 70), uni(R1, 0, TAU), randint(R1, 0, 2)]);
 
 function stridePhase(t) { const u = seg(t, T_RUN0, T_RUN1); const x = lerp(X0, XK, 1 - Math.pow(1 - u, 1.7)); return TAU * (x - X0) / 270; }
+const T_TALK = 4.7;                                   // the film pauses here while they talk
+function runParams(x, phi) {                          // [hip, lean, legs..., arms...] mid-stride
+  const s = Math.sin(phi), bend = p => 0.25 + 0.9 * Math.max(0, -Math.cos(p));
+  return [[x, 785 - 16 * Math.abs(Math.cos(phi))], 0.18, 0.65 * s, 0.65 * s - bend(phi), -0.65 * s, -0.65 * s - bend(phi + PI),
+          -0.8 * s + 0.3, -0.8 * s + 1.6, 0.8 * s, 0.8 * s + 1.3];
+}
+const currentProp = () => (FILM.dlg && DIALOGUE[FILM.dlg.attempt] ? DIALOGUE[FILM.dlg.attempt].prop : 'letter');
+function talkParams(prop, wt) {                       // how he stands while they talk, for each plan
+  const br = 0.03 * Math.sin(wt * 2.4);              // breathing
+  if (prop === 'flower') return [[XK, 785], 0.02, 0.05, 0.05, -0.05, -0.05, 0.25, 0.6, 0.95 + br, 1.6];   // offers the flower
+  if (prop === 'jump') {                              // crying, arms up, bouncing
+    const j = Math.abs(Math.sin(wt * 6)), crouch = 1 - j;
+    return [[XK, 785 - 70 * j + 25 * crouch], 0.0, 0.25 * crouch, -0.5 * crouch, -0.2 * crouch, -0.7 * crouch,
+            2.7 + 0.2 * Math.sin(wt * 12), 2.9, 2.5 - 0.2 * Math.sin(wt * 12), 2.8];
+  }
+  if (prop === 'floor') {                             // lying at her feet, kicking, flower held up
+    const kick = 0.35 * Math.sin(wt * 9);
+    return [[XK - 40, 962], PI / 2, -PI / 2 + kick, -PI / 2 + kick * 1.6, -PI / 2 - kick, -PI / 2 - kick * 1.6,
+            PI / 2 + 0.1, PI / 2, PI - 0.15 + 0.08 * Math.sin(wt * 3), PI - 0.05];
+  }
+  return [[XK, 785], 0.02, 0.05, 0.05, -0.05, -0.05, 0.3 + br, 0.7, -0.15, 0.15];   // just him, letter in hand
+}
 function boyPose(t) {
+  const d = FILM.dlg;
+  if (d && d.phase === 'leave') {                     // runs away to the left
+    const p = clamp((FILM.gt - d.at) / 1.4), x = lerp(XK, -260, p);
+    const a = runParams(x, FILM.gt * 9); a[0] = [x, a[0][1]];
+    return pose(a[0], ...a.slice(1), -1);
+  }
   const u = seg(t, T_RUN0, T_RUN1), x = lerp(X0, XK, 1 - Math.pow(1 - u, 1.7));
-  const phi = TAU * (x - X0) / 270, s = Math.sin(phi);
-  const bend = p => 0.25 + 0.9 * Math.max(0, -Math.cos(p));
-  const run = [[x, 785 - 16 * Math.abs(Math.cos(phi))], 0.18, 0.65 * s, 0.65 * s - bend(phi), -0.65 * s, -0.65 * s - bend(phi + PI),
-               -0.8 * s + 0.3, -0.8 * s + 1.6, 0.8 * s, 0.8 * s + 1.3];
+  const run = runParams(x, TAU * (x - X0) / 270);
+  const talk = talkParams(currentProp(), FILM.gt || 0);
   const kneel = [[XK, 890], 0.04, PI / 2, 0, 0, -PI / 2, 1.95, 1.72, 0.3, 1.6];
-  const k = ease(seg(t, T_RUN1 - 0.25, T_KNEEL1));
-  const hip = [lerp(run[0][0], kneel[0][0], k), lerp(run[0][1], kneel[0][1], k)];
-  const a = run.slice(1).map((v, i) => lerp(v, kneel[i + 1], k));
-  return pose(hip, ...a, 1);
+  const k1 = ease(seg(t, T_RUN1 - 0.25, T_TALK)), k2 = ease(seg(t, T_TALK + 0.05, T_KNEEL1));
+  const mix = (A, B, k) => [[lerp(A[0][0], B[0][0], k), lerp(A[0][1], B[0][1], k)], ...A.slice(1).map((v, i) => lerp(v, B[i + 1], k))];
+  const p = mix(mix(run, talk, k1), kneel, k2);
+  return pose(p[0], ...p.slice(1), 1);
+}
+function drawFlower(c, x, y, wt) {
+  line(c, [[x, y], [x + 6, y - 70]], 7, [.35, .85, .4]);
+  const fx = x + 6, fy = y - 80, sp = 0.15 * Math.sin(wt * 2);
+  for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + sp; paint(c, [1, .4, .6]); disc(c, fx + 16 * Math.cos(a), fy + 16 * Math.sin(a), 12); }
+  paint(c, [1, .9, .35]); disc(c, fx, fy, 9);
+}
+function drawTears(c, J, wt) {
+  for (let k = 0; k < 4; k++) {
+    const ph = (wt * 1.6 + k / 4) % 1, side = k % 2 ? 1 : -1;
+    paint(c, [.45, .75, 1], 1 - ph); disc(c, J.head[0] + side * 24 + side * 30 * ph, J.head[1] + 10 + 120 * ph * ph, 8);
+  }
 }
 function girlPose(t) {
   const k = ease(seg(t, 5.1, 5.9));
@@ -403,10 +441,10 @@ function girlPose(t) {
               lerp(0.12, 0.55, k), lerp(0.08, 2.75, k), lerp(-0.1, 0.5, k), lerp(0, 2.6, k), -1, 0.95);
 }
 const letterPos = J => [J.handF[0] + 30, J.handF[1] - 18];
+let FILM = { choice: null, wall: 0, dlg: null, gt: 0 };
 const L_END = letterPos(boyPose(T_KNEEL1 + 1));
 
-// the game's state, as seen by the film (set by the Game class)
-let FILM = { choice: null, wall: 0 };
+// the game's state, as seen by the film (set by the Game class): FILM, declared above
 const yesElapsed = () => FILM.choice ? FILM.choice.elapsed(FILM.wall) : null;
 function heartsT(t) {
   if (!FILM.choice) return t;
@@ -433,7 +471,13 @@ function drawFilm(c, t) {
     for (const [x, h] of TUFTS) line(c, [[x - 8, 1002], [x, 1002 - h], [x + 8, 1002]], 5, [0.35, 0.9, 0.4], 0.9);
     for (const [x, y, ci] of FLOWERS) { paint(c, [[1, 0.5, 0.7], [1, 0.9, 0.35], [0.7, 0.7, 1]][ci]); disc(c, x, y, 9); }
     drawGirl(c, girlPose(t), -1, 6 * Math.sin(t * 1.7));
-    drawBoy(c, boyPose(t));
+    const J = boyPose(t);
+    if (!(FILM.dlg && FILM.dlg.phase === 'card')) {
+      drawBoy(c, J, FILM.dlg && FILM.dlg.phase === 'leave' ? -1 : 1);
+      const prop = currentProp(), talking = FILM.dlg && FILM.dlg.active;
+      if (prop !== 'letter' && t < T_KNEEL1 + 0.3 && prop !== 'jump') drawFlower(c, J.handB[0], J.handB[1], FILM.gt || 0);
+      if (talking && (prop === 'jump' || prop === 'floor' || FILM.dlg.phase === 'leave')) drawTears(c, J, FILM.gt || 0);
+    }
     for (let i = 0; i < 3; i++) {                                    // little hearts above her
       const hp = seg(t, 5.7 + i * 0.25, 7.2 + i * 0.25);
       if (hp > 0 && hp < 1) { paint(c, HEART_COLS[i], Math.sin(hp * PI)); heart(c, GIRL_X - 40 + i * 40 + 12 * Math.sin(hp * 7 + i), 520 - hp * 160, 16 + 4 * i); }
@@ -441,7 +485,8 @@ function drawFilm(c, t) {
     c.globalAlpha = 1;
   }
   const [lx, ly] = t < T_KNEEL1 + 0.5 ? letterPos(boyPose(t)) : L_END;
-  if (t < T_RISE1) {
+  const hideLetter = FILM.dlg && FILM.dlg.phase === 'card';
+  if (t < T_RISE1 && !hideLetter) {
     envelope(c, lx, ly, ENV_W, ENV_H, 1 - 2 * ease(seg(t, T_FLAP0, T_FLAP1)), ENV_H * 0.75 * ease(seg(t, T_FLAP1, T_RISE1)),
              1 - seg(t, T_FLAP0, T_FLAP0 + 0.4));
   }
@@ -482,6 +527,7 @@ function drawFilm(c, t) {
     if (ylap !== null && FILM.choice.stage === 'pick') drawPickerIcon(c, FILM.wall);
     else if (ylap !== null && ylap > 2.3) { drawCalendar(c, ylap); drawClock(c, ylap); drawCelebration(c, ylap); }
   }
+  drawTalk(c);
   const ht = heartsT(t);
   if (ht > T_HEARTS) {
     for (const [x, delay, sz, ph, ci] of END_HEARTS) {
@@ -492,9 +538,73 @@ function drawFilm(c, t) {
   }
 }
 
+// ======================================================================== the conversation
+const HE_BOX = [30, 110, 640, 330], SHE_BOX = [560, 350, 1050, 500], OPT_BOX = [40, 1000, 1040, 1228];
+const OPT_ROW0 = 53, OPT_STEP = 3;
+function wrap(text, width) {
+  const out = []; let cur = '';
+  for (const word of text.split(' ')) {
+    if ((cur + ' ' + word).trim().length > width) { if (cur) out.push(cur); cur = word; } else cur = (cur + ' ' + word).trim();
+  }
+  if (cur) out.push(cur); return out;
+}
+function bubble(c, [x0, y0, x1, y1], tip, colour) {
+  const cx = (x0 + x1) / 2;
+  paint(c, [0, 0, 0]); c.beginPath(); c.roundRect(x0, y0, x1 - x0, y1 - y0, 30); c.fill();      // opaque black = blank space
+  poly(c, [[cx - 40, y1 - 2], [cx + 40, y1 - 2], tip]);
+  c.lineWidth = 9; c.lineJoin = 'round'; paint(c, colour);
+  c.beginPath(); c.moveTo(cx - 40, y1); c.lineTo(tip[0], tip[1]); c.lineTo(cx + 40, y1); c.stroke();
+  c.beginPath(); c.roundRect(x0, y0, x1 - x0, y1 - y0, 30); c.stroke();
+}
+function drawTalk(c) {                                 // bubbles and the options box (screen space)
+  const d = FILM.dlg; if (!d || !d.active) return;
+  if (d.phase === 'card') { paint(c, [0, 0, 0], 0.85); rect(c, 0, 300, 1080, 420); return; }
+  const J = boyPose(T_TALK), G = girlPose(T_TALK);
+  if (d.he && d.phase !== 'leave' || (d.phase === 'leave' && FILM.gt - d.at < 0.8))
+    bubble(c, HE_BOX, [J.head[0] + 10, J.head[1] - 50], [.4, .65, 1]);
+  if (d.phase === 'she' || d.phase === 'choose') bubble(c, SHE_BOX, [G.head[0] - 10, G.head[1] - 48], [1, .45, .65]);
+  if (d.phase === 'choose') {
+    paint(c, [0, 0, 0]); c.beginPath(); c.roundRect(OPT_BOX[0], OPT_BOX[1], OPT_BOX[2] - OPT_BOX[0], OPT_BOX[3] - OPT_BOX[1], 20); c.fill();
+    c.lineWidth = 7; paint(c, [1, .45, .65]); c.stroke();
+  }
+}
+function talkOverlay(g) {
+  const d = FILM.dlg; if (!d || !d.active) return;
+  const wt = FILM.gt, blink = Math.floor(wt * 3) % 2 === 0;
+  const A = DIALOGUE[d.attempt];
+  if (d.phase === 'card') {
+    blockText(g, A.title, 19, 1, 1, [255, 130, 170]);
+    g.putC(29, A.subtitle, [255, 220, 120]);
+    return;
+  }
+  const typed = (text, at, cps) => text.slice(0, Math.max(0, Math.floor((wt - at) * cps)));
+  const box = (b, lines, colour, name, nameColour) => {
+    const c0 = Math.floor(b[0] / CW) + 3, r0 = Math.floor(b[1] / CH) + 1;
+    g.put(r0, c0, name, nameColour);
+    lines.forEach((ln, i) => g.put(r0 + 2 + i, c0, ln, colour));
+  };
+  const heW = Math.floor((HE_BOX[2] - HE_BOX[0]) / CW) - 6, sheW = Math.floor((SHE_BOX[2] - SHE_BOX[0]) / CW) - 6;
+  if (d.he && !(d.phase === 'leave' && wt - d.at >= 0.8))
+    box(HE_BOX, wrap(typed(d.he, d.heAt, 35), heW).slice(0, 4), [225, 235, 255], BOY_NAME.toLowerCase() + ':', [120, 170, 255]);
+  if (d.phase === 'choose') box(SHE_BOX, [blink ? '. . .' : '.  .'], [255, 200, 215], GIRL_NAME.toLowerCase() + ':', [255, 120, 160]);
+  if (d.phase === 'she') box(SHE_BOX, wrap(typed(d.she, d.at, 40), sheW).slice(0, 4), [255, 225, 235], GIRL_NAME.toLowerCase() + ':', [255, 120, 160]);
+  if (d.phase === 'choose') {
+    const node = A.nodes[d.node];
+    g.put(OPT_ROW0 - 2, 6, 'what do you say?', [255, 220, 120]);
+    g.put(OPT_ROW0 - 2, COLS - 30, 'up/down + ENTER, or tap', [110, 105, 130]);
+    node.options.forEach((o, i) => {
+      const on = i === d.sel, txt = o.she.length > 72 ? o.she.slice(0, 71) + '…' : o.she;
+      g.put(OPT_ROW0 + i * OPT_STEP, 6, (on && blink ? '> ' : '  ') + (on ? '[x] ' : '[ ] ') + txt, on ? [255, 150, 185] : [205, 195, 210]);
+    });
+  }
+  if (d.attempt > 0) g.put(1, COLS - 12, `try #${d.attempt + 1}`, [120, 115, 140]);
+}
+const optionRow = row => { const i = Math.round((row - OPT_ROW0) / OPT_STEP); return Math.abs(row - (OPT_ROW0 + i * OPT_STEP)) <= 1 ? i : -1; };
+
 function filmGrid(t, wall) {
   const wt = FILM.choice ? wall : t;
   return toAscii(c => drawFilm(c, t), wt, g => {
+    talkOverlay(g);
     if (t > T_TXT0 - 0.2) {
       const k = seg(t, T_TXT0 - 0.2, T_TXT0 + 0.5), ylap = yesElapsed();
       if (k > 0 && (ylap === null || ylap < 2.0)) { const d = `dear ${DEAR},`; g.put(6, 11, d.slice(0, Math.ceil(k * d.length)), [230, 80, 120]); }
@@ -1074,7 +1184,10 @@ function summary(ch) {
   const D = ch.day, d = `${cap(WEEKDAYS[D.getDay()])} ${D.getDate()} ${cap(MONTHS[D.getMonth()])} ${D.getFullYear()}, ${timeText(ch.timeMin)}`;
   const plan = !ch.plan ? '(not picked)' : ch.plan.key === 'custom' ? `her own idea: "${ch.plan.idea}"` : ch.plan.label;
   return [`${cap(GIRL_NAME)} said YES!`, '', `When: ${d}`, `Plan: ${plan}`,
-          `Times she tried the "no" button: ${ch.tries}`, '', `(sent from the DATE game, ${location.href.split('?')[0]})`];
+          `Times she tried the "no" button: ${ch.tries}`,
+          `Attempts it took ${cap(BOY_NAME)}: ${(game && game.dlg ? game.dlg.attempt : 0) + 1} of ${DIALOGUE.length}`,
+          '', 'The conversation:', ...(game && game.dlg ? game.dlg.log.map(l => `  [try ${l.attempt}] ${cap(BOY_NAME)}: ${l.he}\n            ${cap(GIRL_NAME)}: ${l.she}${l.warm ? '' : '  (cold)'}`) : []),
+          '', `(sent from the DATE game, ${location.href.split('?')[0]})`];
 }
 
 /* The text box is real HTML laid over the bottom of the canvas, so phones get their normal keyboard. */
@@ -1191,6 +1304,7 @@ class Game {
     this.phase = phase; this.phaseAt = this.gt();
     this.sel = { sel: 0, boyLocked: false, errAt: null, nag: '', nagAt: -10, tries: 0, chosenAt: null, boyMoved: false };
     this.choice = new Choice(); this.frame = 0; this.filmStart = null; this.offset = 0;
+    this.dlg = { active: false, done: false, attempt: 0, node: null, phase: null, at: 0, heAt: 0, he: '', she: '', sel: 0, score: 0, next: null, log: [] };
     this.lastWall = -1; this.lastStep = 0; this.loadStageN = 0; this.loaded = false; this.povStep = 0; this.lastY = null;
     Panel.hide();
   }
@@ -1206,7 +1320,7 @@ class Game {
     if (this.phase === 'loading') { this.phaseAt = Math.min(this.phaseAt, this.gt() - LOAD_DONE); this.loadStageN = 99; }
     else if (this.phase === 'pov') this.go('film');
     else if (this.phase === 'film') {
-      const target = T_TXT0 - 0.3;
+      const target = this.dlg.done ? T_TXT0 - 0.3 : T_TALK - 0.05;
       if (this.wall() < target) { this.offset += target - this.wall(); this.lastWall = target; this.lastStep = 1e6; }
     }
   }
@@ -1220,6 +1334,14 @@ class Game {
     const move = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'].includes(k), confirm = ['Enter', ' '].includes(k);
     if (this.phase === 'loading') { if (confirm && this.u() >= LOAD_DONE) { this.go('select'); return 'coin'; } return null; }
     if (this.phase === 'select') return this.selectInput(move ? 1 - this.sel.sel : null, confirm);
+    if (this.phase === 'film' && this.dlg.active) {
+      const d = this.dlg;
+      if (d.phase !== 'choose') return null;
+      const n = DIALOGUE[d.attempt].nodes[d.node].options.length;
+      if (move) { d.sel = (d.sel + (k === 'ArrowUp' || k === 'ArrowLeft' ? n - 1 : 1)) % n; return 'blip'; }
+      if (confirm) return this.say(d.sel);
+      return null;
+    }
     if (this.phase === 'film' && this.choice.stage === 'day') {
       const ch = this.choice, steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
       if (k in steps) return ch.moveDay(steps[k]) ? 'blip' : null;
@@ -1260,6 +1382,14 @@ class Game {
     }
     if (this.phase === 'film') {
       const w = this.wall(), ch = this.choice;
+      if (this.dlg.active) {
+        const d = this.dlg; if (d.phase !== 'choose') return null;
+        const i = optionRow(row), n = DIALOGUE[d.attempt].nodes[d.node].options.length;
+        if (i < 0 || i >= n) return null;
+        if (down) { d.sel = i; return this.say(i); }
+        if (i !== d.sel) { d.sel = i; return 'blip'; }
+        return null;
+      }
       if (ch.stage === 'day') {
         if (!down) return null;
         if (y >= CAL_Y0 && y <= CAL_Y0 + 165) {           // tap the month arrows
@@ -1313,6 +1443,43 @@ class Game {
     s.chosenAt = gt; return 'coin';
   }
 
+  // --- the conversation
+  say(i) {                                            // she picks option i
+    const d = this.dlg, A = DIALOGUE[d.attempt], o = A.nodes[d.node].options[i];
+    d.she = o.she; d.score += o.warm ? 1 : 0; d.next = o.next; d.phase = 'she'; d.at = this.gt();
+    d.log.push({ attempt: d.attempt + 1, he: A.nodes[d.node].he, she: o.she, warm: !!o.warm });
+    return o.warm ? 'happy' : 'sad';
+  }
+  talk(out) {                                         // advance the conversation; called every frame
+    const d = this.dlg, gt = this.gt(), A = DIALOGUE[d.attempt];
+    const lineDone = (text, at, cps) => gt - at >= text.length / cps;
+    if (d.phase === 'he' && lineDone(d.he, d.heAt, 35) && gt - d.heAt > 0.4) {
+      if (d.node === null) {                          // that was his win / lose line
+        if (gt - d.heAt < d.he.length / 35 + 1.6) return;
+        if (d.won) {                                  // on with the proposal
+          d.active = false; d.done = true;
+          this.offset -= this.wall() - T_TALK; this.lastWall = T_TALK;
+          return;
+        }
+        d.phase = 'leave'; d.at = gt; out.push(['whoosh', 0.7]); return;
+      }
+      d.phase = 'choose'; d.sel = 0; return;
+    }
+    if (d.phase === 'she' && lineDone(d.she, d.at, 40) && gt - d.at > d.she.length / 40 + 1.0) {
+      if (d.next !== 'end') { d.node = d.next; d.he = A.nodes[d.node].he; d.heAt = gt; d.she = ''; d.phase = 'he'; out.push(['blip', 0.7]); return; }
+      d.won = d.score >= A.pass || d.attempt >= DIALOGUE.length - 1;
+      d.node = null; d.he = d.won ? A.win : (A.lose || '...'); d.heAt = gt; d.she = ''; d.phase = 'he';
+      out.push([d.won ? 'coin' : 'buzzer', 1]); return;
+    }
+    if (d.phase === 'leave' && gt - d.at >= 1.5) {
+      d.attempt = Math.min(d.attempt + 1, DIALOGUE.length - 1); d.phase = 'card'; d.at = gt; out.push(['loaded', 0.8]); return;
+    }
+    if (d.phase === 'card' && gt - d.at >= 2.6) {    // start the film again: he runs in with the new plan
+      d.active = false; d.score = 0; d.node = null; d.he = d.she = '';
+      this.filmStart = gt; this.offset = 0; this.lastWall = -1; this.lastStep = 0;
+    }
+  }
+
   // --- things that happen on their own: returns [sound, volume] pairs
   update() {
     const out = [], u = this.u(), gt = this.gt();
@@ -1331,6 +1498,13 @@ class Game {
       this.povStep = Math.max(this.povStep, step);
       if (u >= POV_DUR) this.go('film');
     } else if (this.phase === 'film') {
+      const d = this.dlg;
+      if (!d.done && !d.active && this.wall() >= T_TALK && DIALOGUE.length) {   // he has reached her: talk
+        const A = DIALOGUE[d.attempt];
+        d.active = true; d.node = A.start; d.he = A.nodes[A.start].he; d.heAt = this.gt(); d.she = ''; d.phase = 'he'; d.score = 0;
+        out.push(['blip', 0.8]);
+      }
+      if (d.active) { this.talk(out); this.lastWall = Math.min(this.wall(), T_TALK); return out; }
       const a = this.lastWall, b = this.wall();
       for (const [t, n] of FILM_CUES) if (a < t && t <= b) out.push([n, 1]);
       if (b < T_RUN1) {
@@ -1361,8 +1535,10 @@ class Game {
     if (this.phase === 'film') {
       const w = this.wall(), c = this.choice;
       if (this.waiting(w) && c.status.startsWith('running')) c.status = 'waiting for your answer_';
-      FILM = { choice: c, wall: w };
-      const t = Math.min(w, T_WAIT);
+      FILM = { choice: c, wall: w, dlg: this.dlg, gt };
+      const t = this.dlg.active ? T_TALK : Math.min(w, T_WAIT);
+      if (this.dlg.active) c.status = this.dlg.phase === 'choose' ? 'your turn_' : 'talking...';
+      else if (c.status === 'your turn_' || c.status === 'talking...') c.status = 'running · 30';
       grid = filmGrid(t, w); status = c.status; codeFrac = t / DUR;
       const ht = heartsT(t); hearts = ht < T_HEARTS ? 0 : Math.min(99, Math.floor((ht - T_HEARTS) * 9));
     } else {
