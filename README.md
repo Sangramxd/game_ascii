@@ -1,5 +1,16 @@
 # DATE: an ASCII love story (interactive)
 
+**Play it in your browser:** https://sangramxd.github.io/game_ascii/
+
+The browser version lives in `docs/` (plain HTML + JavaScript, no build step) and is a port of the
+Python game below. You can set the date, time and names in the link:
+`https://sangramxd.github.io/game_ascii/?date=2026-12-19&time=17:00&boy=Sangram&girl=Ankita`
+
+To try the web version locally: `cd docs && python3 -m http.server`, then open http://localhost:8000
+(opening index.html straight from disk works too, but browsers block the sounds that way).
+
+## Python version
+
 ## Setup (once)
     pip install numpy opencv-python cairocffi pygame
     # cairocffi also needs the cairo library:
@@ -28,3 +39,4 @@ The .wav files are included; `python3 sounds.py` rebuilds them after you tweak i
 - render.py     the film, the letter, the calendar, clock and celebration
 - sounds.py     the Christmas lofi loop and every sound effect
 - shown_code.py the short code shown scrolling under the animation
+- docs/         the browser version (index.html, game.js, sounds/) served by GitHub Pages
